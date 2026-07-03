@@ -22,5 +22,9 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "nestjs@gaston-plugins": true,
+    "api-design@gaston-plugins": true
   }
 }
