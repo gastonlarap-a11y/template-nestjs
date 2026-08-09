@@ -24,7 +24,8 @@
     ]
   },
   "enabledPlugins": {
-    "nestjs@gaston-plugins": true,
-    "api-design@gaston-plugins": true
+    "nestjs@dev-plugins": true,
+    "api-design@dev-plugins": true,
+    "typescript-lsp@claude-plugins-official": true
   }
 }

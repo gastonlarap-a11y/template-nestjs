@@ -1,10 +1,5 @@
 {
   "mcpServers": {
-    "context7": {
-      "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp@latest"],
-      "_comment": "Live docs for NestJS/Prisma/Zod/Fastify/Azure SDKs, mandated by CLAUDE.md before writing code against a third-party library. Works without a key on a rate-limited free tier; set CONTEXT7_API_KEY as an env var (never commit one) if you hit limits."
-    },
     "prisma-local": {
       "command": "npx",
       "args": ["-y", "prisma", "mcp"],
