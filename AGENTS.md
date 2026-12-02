@@ -1,20 +1,8 @@
 # template-nestjs
 
-Guidance for any AI agent working in this repository — Claude Code reads it through the thin
-`CLAUDE.md` that imports this file; Codex and Antigravity read it natively. **Read this before
-writing code.** For deeper rationale see [ARCHITECTURE.md](./ARCHITECTURE.md).
-
-## Project summary
-
-Enterprise-grade, cloud-native (Azure-ready) **NestJS 11 microservice template**
-built on **Fastify**, **Prisma 7** (pure-TS client, SQL Server driver adapter),
-**Zod v4**, and **nestjs-pino**. It follows **Vertical Slice Architecture (VSA)**:
-cada operación del dominio es un slice autónomo con localidad de referencia total.
-
-- Feature slices: `src/features/<dominio>/<accion>/` — endpoint, lógica, DTOs y tests juntos.
-- Shared building blocks: `libs/*`, imported via the `@app/*` path alias.
-- Environment schema + per-stage files: `env/`, imported via the `@env` alias.
-- Package manager: **pnpm 11** (Node ≥ 24, current Active LTS).
+NestJS 11 microservice template on **Fastify**, **Prisma 7** (SQL Server adapter), **Zod v4** and
+**nestjs-pino**, organized as **Vertical Slice Architecture**. pnpm 11, Node ≥ 24 (Active LTS).
+Aliases: `@app/*` → `libs/*`, `@env` → `env/`. Rationale and details: [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Commands
 
@@ -32,129 +20,57 @@ pnpm prisma:migrate          # create/apply a dev migration
 pnpm docker:up / docker:down # SQL Server via docker compose
 ```
 
-Always run `pnpm typecheck` and `pnpm test` after a change; run `pnpm test:e2e`
-when touching bootstrap, guards, filters, or interceptors.
+Always run `pnpm typecheck` and `pnpm test` after a change; `pnpm test:e2e` when touching
+bootstrap, guards, filters or interceptors. If a script aborts with
+`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`, `node_modules` is stale: run `pnpm install` first.
 
 ## Non-negotiable architectural rules
 
-1. **Vertical Slice Architecture — estructura por acción, no por capa.**
-   - Cada operación CRUD vive en `src/features/<dominio>/<accion>/`.
-   - Dentro de la subcarpeta del slice van: el handler (`*.handler.ts`), los Zod
-     DTOs (`*.dto.ts`) y la spec (`*.spec.ts`). Todo junto, sin subdirectorios.
-   - No se usan capas `domain/`, `application/`, `infrastructure/` dentro de features.
-   - Dependency flow is **`src → libs`, never `libs → src`**.
-
-2. **Inyección directa de Prisma.** `PrismaService` se inyecta directamente en
-   el constructor del handler. No se crean repositorios ni interfaces abstractas
-   entre el handler y la base de datos.
-
-3. **Excepciones nativas de NestJS.** Lanza `NotFoundException`, `ConflictException`,
-   etc., directamente desde el handler. No uses subclases `DomainException`.
-
-4. **Fastify, not Express.** The app uses `@nestjs/platform-fastify`
-   (`NestFastifyApplication`, `FastifyAdapter`). Do not add Express-only
-   middleware/APIs or `@nestjs/platform-express`.
-
-5. **Zod for all validation.** Every DTO is a Zod schema via `createZodDto`
-   (`nestjs-zod`); the global `ZodValidationPipe` validates them. Environment is
-   validated by `env/env.schema.ts`. Do not introduce `class-validator`.
-
-6. **Environment via `env/` + `APP_ENV`.** No `.env` at the repo root. The active
-   file is `env/.env.<APP_ENV>` (`APP_ENV` ∈ `local|dev|qa|prod`, default
-   `local`), selected in `libs/config/config.module.ts`. `NODE_ENV` keeps its
-   standard meaning (`development|production|test`) for tooling. Add new vars to
-   `env/env.schema.ts` **and** `env/.env.example`. Only `env/.env.example` is
-   committed. Access config through the typed `AppConfigService` — never read
-   `process.env` directly in app code.
-
-7. **Envelope uniforme obligatorio** (`ApiEnvelope<T>` de `@app/common`).
-   - Éxito: el handler retorna `ApiEnvelope<T>` directamente con `success: true`.
-   - Error: el `AllExceptionsFilter` (global) produce el mismo shape con `success: false`.
-   - Shape: `{ success, data, message, meta: { timestamp }, errors? }`.
-   - No uses `TransformInterceptor` ni `@SkipResponseEnvelope()` — fueron eliminados.
-
-8. **Auth is dual-strategy, chosen at boot** by `USE_LOCAL_MOCK_AUTH`: Azure AD
-   JWKS (RS256) in shared/prod, or a local HS256 mock secret for dev/CI. Guards
-   (`JwtAuthGuard`, `RolesGuard`) are global; use `@Public()` and `@Roles()` to
-   adjust per route. See ARCHITECTURE.md.
-
-### Documentation Policy
-- **Mandatory:** ALWAYS check the official documentation (via WebFetch/WebSearch — docs site, changelog, release notes of the latest stable version) BEFORE generating implementation code for any third-party library, especially for Fastify, Prisma 7, Zod, and Azure SDKs.
-- Do not rely on your base training data for API surfaces. Fetch the relevant official-docs section to ensure 2026 compatibility.
-
-### Dependency Freshness Policy
-- **Siempre la última LTS/estable, nunca a ciegas.** Node objetivo = la Active LTS
-  actual (hoy Node 24; revisa el calendario de releases antes de asumirlo).
-  Para cada dependencia, verifica la última versión publicada (`npm view <pkg>
-  version`, o las release notes oficiales) antes de bumpear — no confíes en el
-  training data para decidir "cuál es la última".
-- **Verifica compatibilidad de peers antes de bumpear un major.** Antes de subir
-  una versión mayor, lee su changelog/migration guide oficial (WebFetch) para
-  Node mínimo requerido, breaking changes de config, y peerDependencies.
-- **Nunca bumpees una dependencia directa por encima de lo que un paquete interno
-  (ej. `@nestjs/platform-fastify`) fija como dependencia exacta** — eso duplica
-  la instalación (dos versiones distintas del mismo paquete conviviendo) y rompe
-  tipos que dependen de identidad nominal (visto con `fastify`: pínalo exacto,
-  sin `^`, igual a lo que `@nestjs/platform-fastify` requiere). Corre `pnpm why
-  <pkg>` para confirmar una sola versión resuelta tras cualquier bump.
-- **Verifica siempre en una copia aislada, nunca en el `node_modules` real del
-  usuario.** Este entorno (sandbox Linux) puede estar montado sobre el
-  `node_modules` real de la máquina del usuario (con binarios nativos de su
-  propio SO); correr `pnpm install` ahí lo sobreescribiría con binarios de otra
-  plataforma. Copia el repo a un directorio temporal, instala y verifica
-  (`typecheck`, `lint`, `test`, `build`) ahí, y solo copia de vuelta los
-  archivos de texto verificados (`package.json`, `pnpm-workspace.yaml`,
-  `pnpm-lock.yaml`, etc.) — nunca el `node_modules` en sí.
-- **pnpm ≥11 no lee `package.json#pnpm`** — toda config de pnpm (`allowBuilds`,
-  `supportedArchitectures`, etc.) vive en `pnpm-workspace.yaml`.
-  `supportedArchitectures` incluye `linux`/`darwin`/`win32` × `x64`/`arm64` para
-  que el lockfile resuelva los binarios nativos opcionales (`unrs-resolver`,
-  motor de Prisma, etc.) de cualquier plataforma donde se corra `pnpm install`
-  — evita el clásico "Cannot find native binding" al clonar en un SO distinto
-  al que generó el lockfile.
-
-### Git & Pull Request Policy
-- **Autorizado a hacer `git commit` y `git push`** sobre la rama de trabajo actual — nunca directo a `main`.
-- **Nunca te agregues como coautor.** El mensaje de commit no debe incluir un trailer `Co-Authored-By: Claude ...` ni menciones tipo "Generated with Claude" / "🤖". El autor es el usuario; el agente actúa en su nombre.
-- **Sincroniza con `main` antes de cada push:**
-  1. `git fetch origin`.
-  2. Verifica que la rama local incluya los últimos commits de `origin/main` (rebase o merge si no); nunca `git push --force` salvo que el usuario lo pida explícitamente.
-  3. Resuelve cualquier conflicto localmente.
-  4. Vuelve a correr `pnpm typecheck` y `pnpm test` tras sincronizar, antes de pushear.
-- **Abre el Pull Request tras el push** con `gh pr create` contra `main` (título + descripción del cambio, sin firmas ni menciones de IA en el cuerpo). Si `gh` no está disponible, indícale al usuario el link para abrirlo manualmente.
-- `.claude/settings.json` + `.claude/hooks/git-safety.sh` son un hook de defensa en profundidad: bloquean commits con atribución a Claude/Anthropic y bloquean `git push` si la rama no está sincronizada con `origin/main`. El agente no debe depender solo del hook — debe seguir estas reglas explícitamente en cada caso.
-
-## Agent tooling (local to this repo)
-
-- **`.mcp.json`** — project-scoped MCP servers, versioned so every agent/session
-  gets them automatically: `prisma-local` (official Prisma MCP, local mode —
-  migrate status/dev/reset, studio) and `azure` (official Azure MCP Server,
-  started `--read-only` by default; drop the flag locally if you need write
-  access, but never commit that change). Both run via `npx`; no extra install step.
-- **`.claude/settings.json` + `.claude/hooks/git-safety.sh`** — hooks, defense-in-depth
-  for the Git & Pull Request Policy above:
-  - `PreToolUse` on `Bash` blocks any commit whose message attributes authorship
-    to Claude/Anthropic, and blocks `git push` if the branch is not in sync with
-    `origin/main` — the agent should never rely on the hook alone and must still
-    fetch/sync/resolve conflicts itself.
-  - `PostToolUse` on `Edit`/`Write` runs `eslint --fix` on the touched `*.ts`
-    file, keeping generated/edited code lint-clean without waiting for the
-    pre-commit hook.
-- **`.claude/skills/code-review/SKILL.md`** — VSA-aware code review checklist
-  (architecture-boundary rules 1:1 with the "Non-negotiable architectural
-  rules" above). Invoke it when reviewing a diff or PR before commit.
-- **`.husky/pre-commit` + `lint-staged`** — runs `eslint --fix` on staged
-  `{src,libs,test,scripts}/**/*.ts` before every commit.
-- **`.github/workflows/ci.yml`** — typecheck, non-mutating lint, unit + e2e
-  tests, build, on every push/PR to `main`.
-- **`pnpm-workspace.yaml`** — pnpm ≥11 settings (`allowBuilds`,
-  `supportedArchitectures`); see Dependency Freshness Policy above.
+1. **VSA — by action, not by layer.** Each operation lives in `src/features/<dominio>/<accion>/`
+   with `<accion>.handler.ts`, `<accion>.dto.ts` and `<accion>.spec.ts` side by side, no
+   subfolders. No `domain/`, `application/` or `infrastructure/` layers. Dependencies flow
+   `src → libs`, never `libs → src`.
+2. **Inject `PrismaService` directly** into the handler. No repositories or abstract interfaces.
+3. **Native NestJS exceptions** (`NotFoundException`, `ConflictException`, …) thrown from the
+   handler. No `DomainException` subclasses.
+4. **Fastify, not Express**: no Express-only middleware/APIs, no `@nestjs/platform-express`.
+5. **Zod for all validation**: DTOs via `createZodDto` (`nestjs-zod`); env via
+   `env/env.schema.ts`. Never `class-validator`.
+6. **Environment via `env/` + `APP_ENV`** (`local|dev|qa|prod`, default `local`): active file
+   `env/.env.<APP_ENV>`; no root `.env`. New vars go in `env/env.schema.ts` **and**
+   `env/.env.example` (the only committed env file). Read config through `AppConfigService`,
+   never `process.env`.
+7. **Uniform envelope** `ApiEnvelope<T>` (`@app/common`): handlers return it with
+   `success: true`; the global `AllExceptionsFilter` emits the same shape with `success: false`.
+   Shape `{ success, data, message, meta: { timestamp }, errors? }`. No `TransformInterceptor`
+   or `@SkipResponseEnvelope()` (removed).
+8. **Dual-strategy auth chosen at boot** by `USE_LOCAL_MOCK_AUTH`: Azure AD JWKS (RS256) or a
+   local HS256 mock. Guards are global; adjust per route with `@Public()` / `@Roles()`.
 
 ## Conventions
 
-- Files per slice: `<accion>.handler.ts`, `<accion>.dto.ts`, `<accion>.spec.ts`.
-- Each `libs/*` exposes a curated barrel `index.ts`; import via `@app/<lib>`, not
-  deep paths. The env schema is imported via `@env/env.schema`.
-- TypeScript is fully strict — do not loosen `tsconfig.json` compiler options.
-- Co-locate unit tests as `*.spec.ts` inside the slice folder; e2e tests in `test/`.
-- Para paginación reutiliza `PaginationQuerySchema` y `buildPaginationMeta` de `@app/common`.
+- Each `libs/*` exposes a curated barrel `index.ts`; import via `@app/<lib>`, not deep paths.
+- TypeScript is fully strict — never loosen `tsconfig.json`.
+- Unit tests co-located as `*.spec.ts` in the slice; e2e tests in `test/`.
+- Pagination: reuse `PaginationQuerySchema` and `buildPaginationMeta` from `@app/common`.
+- Third-party APIs (Fastify, Prisma 7, Zod, Azure SDKs): check the official docs of the latest
+  stable version before writing code — never from training data.
+
+## Dependencies
+
+Before bumping anything read [docs/dependency-updates.md](./docs/dependency-updates.md). Hard
+rule: `fastify` stays pinned exactly to what `@nestjs/platform-fastify` requires — confirm a
+single resolved version with `pnpm why <pkg>`. pnpm config lives in `pnpm-workspace.yaml`.
+
+## Git
+
+- Commit, push or open PRs only when the user explicitly asks; never directly to `main`.
+- No AI attribution anywhere (no `Co-Authored-By` trailers, no "Generated with" lines).
+- Before pushing: sync with `origin/main`, resolve conflicts locally, re-run typecheck + test.
+  `.claude/hooks/git-safety.sh` enforces attribution and sync for Claude Code — follow the rule
+  anyway. PRs via `gh pr create` against `main`.
+
+## Agent tooling
+
+- `.mcp.json`: `prisma-local` and `azure` (started `--read-only`; never commit that flag removed).
+- `.claude/skills/code-review/`: VSA-aware review checklist — use it before committing a diff.
